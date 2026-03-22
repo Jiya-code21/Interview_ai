@@ -1,0 +1,23 @@
+4 layers architecture
+
+UI 
+--> component
+--> pages
+
+
+
+Hook --> fir managing and state api layers
+--> hooks
+
+
+State  --> data store
+
+--> auth.comtext.jsx
+--> ai.context.jsx
+
+
+
+Api --> for communication with backend
+
+--> services
+    --> auth.api.js
