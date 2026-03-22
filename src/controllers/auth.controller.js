@@ -128,6 +128,15 @@ res.status(200).json({
 
 }
 
+/**
+ * 
+ * @name logoutUserController
+ * @description clear token from user cookie and add the token in blacklist
+ * @access Public
+ * 
+ * 
+ */
+
 async function logoutUserController(req,res){
     const token=req.cookies.token
 
@@ -142,10 +151,30 @@ await tokenBlacklistModel.create({token})
     })
 }
 
+/**
+ * @name getMeController
+ * @description get the current looged in user details, expects token in the request cookie
+ * @access Private
+ */
+
+async function getMeController(req,res){
+    const user=await userModel.findById(req.user.id)
+
+    res.status(200).json({
+        message:"User details fetched Successfully",
+        user:{
+            id:user._id,
+            username:user.username,
+            email:user.email
+        }
+    })
+}
+
 
 module.exports={
     registerUserController,
     loginUserController,
-    logoutUserController
+    logoutUserController,
+    getMeController
 }
 
