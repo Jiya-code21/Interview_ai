@@ -25,37 +25,87 @@ const interviewReportSchema = z.object({
     })).describe("List of skill gaps in the candidate's profile along with their severity"),
     preparationPlan: z.array(z.object({
         day: z.number().describe("The day number in the preparation plan, starting from 1"),
-        focus: z.string().describe("The main focus of this day in the preparation plan, e.g. data structures, system design, mock interviews etc."),
-        tasks: z.array(z.string()).describe("List of tasks to be done on this day in the preparation plan, e.g. read a specific book or article, solve a set of problems, watch a video etc.")
-    })).describe("A day-wise preparation plan for the candidate to follow in order to prepare for the interview effectively"),
-    title: z.string().describe("The title of the job for which the interview report is generated")
+        focus: z.string().describe("The main focus of this day in the preparation plan"),
+        tasks: z.array(z.string()).describe("Tasks to be done on this day")
+    })).describe("A day-wise preparation plan"),
+    title: z.string().describe("The title of the job")
 });
 
+
+// 🔥 FIX FUNCTION (handles ALL errors)
+function fixArray(arr, requiredKeys) {
+    if (!Array.isArray(arr)) return [];
+
+    return arr.map(item => {
+
+        // 🔥 STRING → OBJECT
+        if (typeof item === "string") {
+            try {
+                item = JSON.parse(item);
+            } catch {
+                return null;
+            }
+        }
+
+        // ❌ invalid
+        if (typeof item !== "object" || item === null) return null;
+
+        // 🔥 missing keys fill
+        requiredKeys.forEach(key => {
+            if (item[key] === undefined) {
+                if (key === "day") item[key] = 1;
+                else if (key === "tasks") item[key] = [];
+                else item[key] = "";
+            }
+        });
+
+        // 🔥 type corrections
+        if ("day" in item) item.day = Number(item.day) || 1;
+
+        if ("tasks" in item && !Array.isArray(item.tasks)) {
+            item.tasks = [String(item.tasks)];
+        }
+
+        if ("severity" in item) {
+            if (!["low", "medium", "high"].includes(item.severity)) {
+                item.severity = "medium";
+            }
+        }
+
+        return item;
+
+    }).filter(item => item !== null);
+}
+
+
 async function generateInterviewReport({ resume, selfDescription, jobDescription }) {
-    // Strict prompt instructing AI to return JSON
+
     const prompt = `
 STRICT JSON ONLY: Generate an interview report in JSON format matching the schema exactly.
-Do not include any extra text outside the JSON.
+Do not include any extra text outside JSON.
+
+IMPORTANT:
+- Arrays MUST contain OBJECTS (not strings)
+- DO NOT return stringified objects
 
 Candidate details:
 Resume: ${resume}
 Self Description: ${selfDescription}
 Job Description: ${jobDescription}
 
-JSON structure should include:
+Expected JSON:
 {
   "matchScore": 0-100,
-  "technicalQuestions": [{"question": "...", "intention": "...", "answer": "..."}],
-  "behavioralQuestions": [{"question": "...", "intention": "...", "answer": "..."}],
-  "skillGaps": [{"skill": "...", "severity": "low|medium|high"}],
-  "preparationPlan": [{"day": 1, "focus": "...", "tasks": ["...", "..."]}],
-  "title": "Job Title"
+  "technicalQuestions": [{"question": "", "intention": "", "answer": ""}],
+  "behavioralQuestions": [{"question": "", "intention": "", "answer": ""}],
+  "skillGaps": [{"skill": "", "severity": "low|medium|high"}],
+  "preparationPlan": [{"day": 1, "focus": "", "tasks": ["", ""]}],
+  "title": ""
 }
 `;
 
-    // Call AI model
     const response = await ai.models.generateContent({
-        model: "gemini-3-flash-preview",
+        model: "gemini-2.0-flash", // ✅ stable model
         contents: prompt,
         config: {
             responseMimeType: "application/json",
@@ -63,22 +113,24 @@ JSON structure should include:
         }
     });
 
-    // Parse AI response safely
     let result;
+
     try {
         result = JSON.parse(response.text);
     } catch (err) {
-        throw new Error("Failed to parse AI response as JSON: " + err.message);
+        console.log("RAW AI RESPONSE:", response.text);
+        throw new Error("Invalid JSON from AI");
     }
 
-    // Fallback defaults to avoid undefined fields
+    // 🔥 FINAL SAFE DATA
     const report = {
         matchScore: result.matchScore ?? 0,
         title: result.title ?? "N/A",
-        technicalQuestions: Array.isArray(result.technicalQuestions) ? result.technicalQuestions : [],
-        behavioralQuestions: Array.isArray(result.behavioralQuestions) ? result.behavioralQuestions : [],
-        skillGaps: Array.isArray(result.skillGaps) ? result.skillGaps : [],
-        preparationPlan: Array.isArray(result.preparationPlan) ? result.preparationPlan : []
+
+        technicalQuestions: fixArray(result.technicalQuestions, ["question", "intention", "answer"]),
+        behavioralQuestions: fixArray(result.behavioralQuestions, ["question", "intention", "answer"]),
+        skillGaps: fixArray(result.skillGaps, ["skill", "severity"]),
+        preparationPlan: fixArray(result.preparationPlan, ["day", "focus", "tasks"])
     };
 
     return report;
