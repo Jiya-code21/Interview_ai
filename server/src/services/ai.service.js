@@ -1,12 +1,11 @@
-const { GoogleGenAI } = require("@google/genai");
+const Groq = require("groq-sdk");
 const { z } = require("zod");
-const { zodToJsonSchema } = require("zod-to-json-schema");
 
-const ai = new GoogleGenAI({
-    apiKey: process.env.GOOGLE_GENAI_API_KEY
+const groq = new Groq({
+    apiKey: process.env.GROQ_API_KEY
 });
 
-// Zod schema for interview report
+// ✅ Zod schema — same as before
 const interviewReportSchema = z.object({
     matchScore: z.number().describe("A score between 0 and 100 indicating how well the candidate's profile matches the job description"),
     technicalQuestions: z.array(z.object({
@@ -32,25 +31,19 @@ const interviewReportSchema = z.object({
 });
 
 
-// 🔥 FIX FUNCTION (handles ALL errors)
+// 🔥 FIX FUNCTION
 function fixArray(arr, requiredKeys) {
     if (!Array.isArray(arr)) return [];
 
     return arr.map(item => {
 
-        // 🔥 STRING → OBJECT
         if (typeof item === "string") {
-            try {
-                item = JSON.parse(item);
-            } catch {
-                return null;
-            }
+            try { item = JSON.parse(item); }
+            catch { return null; }
         }
 
-        // ❌ invalid
         if (typeof item !== "object" || item === null) return null;
 
-        // 🔥 missing keys fill
         requiredKeys.forEach(key => {
             if (item[key] === undefined) {
                 if (key === "day") item[key] = 1;
@@ -59,74 +52,92 @@ function fixArray(arr, requiredKeys) {
             }
         });
 
-        // 🔥 type corrections
         if ("day" in item) item.day = Number(item.day) || 1;
-
-        if ("tasks" in item && !Array.isArray(item.tasks)) {
-            item.tasks = [String(item.tasks)];
-        }
-
+        if ("tasks" in item && !Array.isArray(item.tasks)) item.tasks = [String(item.tasks)];
         if ("severity" in item) {
-            if (!["low", "medium", "high"].includes(item.severity)) {
-                item.severity = "medium";
-            }
+            if (!["low", "medium", "high"].includes(item.severity)) item.severity = "medium";
         }
 
         return item;
-
     }).filter(item => item !== null);
 }
 
 
 async function generateInterviewReport({ resume, selfDescription, jobDescription }) {
 
-    const prompt = `
-STRICT JSON ONLY: Generate an interview report in JSON format matching the schema exactly.
-Do not include any extra text outside JSON.
-
-IMPORTANT:
-- Arrays MUST contain OBJECTS (not strings)
-- DO NOT return stringified objects
-
-Candidate details:
-Resume: ${resume}
-Self Description: ${selfDescription}
-Job Description: ${jobDescription}
-
-Expected JSON:
+    // ✅ Schema ki description prompt mein inject karo
+    const schemaDescription = `
 {
-  "matchScore": 0-100,
-  "technicalQuestions": [{"question": "", "intention": "", "answer": ""}],
-  "behavioralQuestions": [{"question": "", "intention": "", "answer": ""}],
-  "skillGaps": [{"skill": "", "severity": "low|medium|high"}],
-  "preparationPlan": [{"day": 1, "focus": "", "tasks": ["", ""]}],
-  "title": ""
-}
+  "matchScore": number (0-100) — how well candidate matches job,
+  "title": string — job title,
+  "technicalQuestions": array of objects:
+    - "question": string — technical question for interview
+    - "intention": string — why interviewer asks this
+    - "answer": string — how to answer, what points to cover, approach
+  "behavioralQuestions": array of objects:
+    - "question": string — behavioral question for interview  
+    - "intention": string — why interviewer asks this
+    - "answer": string — how to answer, what points to cover, approach
+  "skillGaps": array of objects:
+    - "skill": string — skill candidate is lacking
+    - "severity": "low" | "medium" | "high"
+  "preparationPlan": array of objects:
+    - "day": number — day number starting from 1
+    - "focus": string — main focus of this day
+    - "tasks": array of strings — tasks to do this day
+}`;
+
+    const prompt = `
+You are an expert interview coach. Analyze the candidate's profile and generate a detailed interview report.
+
+STRICT RULES:
+- Return ONLY valid JSON, no extra text
+- Arrays must contain OBJECTS only, not strings
+- Give detailed, helpful answers in the "answer" field
+- Minimum 5 technical questions, 5 behavioral questions
+- Preparation plan should be at least 7 days
+
+Candidate Resume:
+${resume}
+
+Candidate Self Description:
+${selfDescription}
+
+Job Description:
+${jobDescription}
+
+Return JSON in this exact format:
+${schemaDescription}
 `;
 
-    const response = await ai.models.generateContent({
-        model: "gemini-2.0-flash", // ✅ stable model
-        contents: prompt,
-        config: {
-            responseMimeType: "application/json",
-            responseSchema: zodToJsonSchema(interviewReportSchema),
-        }
+    const response = await groq.chat.completions.create({
+        model: "llama-3.3-70b-versatile",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+        max_tokens: 4096,
+        temperature: 0.7, // ✅ Better quality answers
     });
 
-    let result;
+    const rawText = response.choices[0].message.content;
 
+    let result;
     try {
-        result = JSON.parse(response.text);
+        result = JSON.parse(rawText);
     } catch (err) {
-        console.log("RAW AI RESPONSE:", response.text);
+        console.log("RAW AI RESPONSE:", rawText);
         throw new Error("Invalid JSON from AI");
     }
 
-    // 🔥 FINAL SAFE DATA
+    // ✅ Zod se validate karo
+    const validated = interviewReportSchema.safeParse(result);
+    if (!validated.success) {
+        console.warn("Zod validation warnings:", validated.error.errors);
+        // Warning hai, hard crash nahi — fixArray handle kar lega
+    }
+
     const report = {
         matchScore: result.matchScore ?? 0,
         title: result.title ?? "N/A",
-
         technicalQuestions: fixArray(result.technicalQuestions, ["question", "intention", "answer"]),
         behavioralQuestions: fixArray(result.behavioralQuestions, ["question", "intention", "answer"]),
         skillGaps: fixArray(result.skillGaps, ["skill", "severity"]),
