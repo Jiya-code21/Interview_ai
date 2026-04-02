@@ -1,11 +1,10 @@
-import {createContext,useState} from "react"
-import {getMe} from "./services/auth.api"
-export const AuthContext=createContext()
+import {createContext, useState} from "react"
 
-export const AuthProvider=({children})=>{
+export const AuthContext = createContext()
 
+export const AuthProvider = ({children}) => {
     const [user, setUser] = useState(null)
-    const [loading, setLoading] = useState(false)
+    const [loading, setLoading] = useState(true) // ✅ true rakho
 
     return(
         <AuthContext.Provider value={{user, setUser, loading, setLoading}}>
