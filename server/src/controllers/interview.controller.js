@@ -1,5 +1,5 @@
 const pdfParse = require("pdf-parse")
-const { generateInterviewReport } = require("../services/ai.service")
+const { generateInterviewReport, analyzeSkillGaps, generateCoverLetter, optimizeResume } = require("../services/ai.service")
 const interviewReportModel = require("../models/interviewReport.model")
 
 /**
@@ -9,12 +9,10 @@ const interviewReportModel = require("../models/interviewReport.model")
  */
 async function generateInterviewReportController(req, res) {
     try {
-        // validate file exists before parsing
         if (!req.file || !req.file.buffer) {
             return res.status(400).json({ message: "Resume file is required." })
         }
 
-        // use pdf-parse correctly (pass buffer directly, not PDFParse class)
         const pdfData = await pdfParse(req.file.buffer)
         const resumeContent = pdfData.text
 
@@ -26,7 +24,7 @@ async function generateInterviewReportController(req, res) {
 
         const interviewReportByAi = await generateInterviewReport({
             resume: resumeContent,
-            selfDescription: selfDescription, // ✅ Fix: capital D — was selfdescription before
+            selfDescription,
             jobDescription
         })
 
@@ -61,7 +59,6 @@ async function getInterviewReportByIdController(req, res) {
     try {
         const { interviewId } = req.params
 
-        // validate interviewId format before DB query
         if (!interviewId || !interviewId.match(/^[0-9a-fA-F]{24}$/)) {
             return res.status(400).json({ message: "Invalid interview ID format." })
         }
@@ -115,8 +112,92 @@ async function getAllInterviewReportsController(req, res) {
     }
 }
 
+// ✅ NEW: Skill Gap Analysis Controller
+async function getSkillGapAnalysisController(req, res) {
+    try {
+        const { resume, jobDescription } = req.body
+
+        if (!resume || !jobDescription) {
+            return res.status(400).json({
+                success: false,
+                message: 'Resume and job description are required'
+            })
+        }
+
+        const analysis = await analyzeSkillGaps({ resume, jobDescription })
+
+        res.json({
+            success: true,
+            skillGapAnalysis: analysis
+        })
+    } catch (error) {
+        console.error('Skill gap analysis error:', error)
+        res.status(500).json({
+            success: false,
+            message: error.message || 'Failed to analyze skill gaps'
+        })
+    }
+}
+
+// ✅ NEW: Cover Letter Generator Controller
+async function getCoverLetterController(req, res) {
+    try {
+        const { resume, jobDescription, projects } = req.body
+
+        if (!resume || !jobDescription) {
+            return res.status(400).json({
+                success: false,
+                message: 'Resume and job description are required'
+            })
+        }
+
+        const coverLetter = await generateCoverLetter({ resume, jobDescription, projects })
+
+        res.json({
+            success: true,
+            coverLetter: coverLetter
+        })
+    } catch (error) {
+        console.error('Cover letter generation error:', error)
+        res.status(500).json({
+            success: false,
+            message: error.message || 'Failed to generate cover letter'
+        })
+    }
+}
+
+// ✅ NEW: Resume Optimization Controller
+async function getResumeOptimizationController(req, res) {
+    try {
+        const { resume, jobDescription } = req.body
+
+        if (!resume || !jobDescription) {
+            return res.status(400).json({
+                success: false,
+                message: 'Resume and job description are required'
+            })
+        }
+
+        const optimization = await optimizeResume({ resume, jobDescription })
+
+        res.json({
+            success: true,
+            optimization: optimization
+        })
+    } catch (error) {
+        console.error('Resume optimization error:', error)
+        res.status(500).json({
+            success: false,
+            message: error.message || 'Failed to optimize resume'
+        })
+    }
+}
+
 module.exports = {
     generateInterviewReportController,
     getInterviewReportByIdController,
-    getAllInterviewReportsController
+    getAllInterviewReportsController,
+    getSkillGapAnalysisController,
+    getCoverLetterController,
+    getResumeOptimizationController
 }

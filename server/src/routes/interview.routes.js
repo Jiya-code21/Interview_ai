@@ -26,4 +26,28 @@ interviewRouter.get("/report/:interviewId", authMiddleware.authUser, interviewCo
  */
 interviewRouter.get("/", authMiddleware.authUser, interviewController.getAllInterviewReportsController)
 
+// ✅ NEW: Skill Gap Analysis
+/**
+ * @route   POST /api/interview/skill-gap
+ * @desc    Analyze skill gaps between resume and job description
+ * @access  Private
+ */
+interviewRouter.post("/skill-gap", authMiddleware.authUser, interviewController.getSkillGapAnalysisController)
+
+// ✅ NEW: Cover Letter Generator
+/**
+ * @route   POST /api/interview/cover-letter
+ * @desc    Generate honest cover letter based on actual experience
+ * @access  Private
+ */
+interviewRouter.post("/cover-letter", authMiddleware.authUser, interviewController.getCoverLetterController)
+
+// ✅ NEW: Resume Optimization
+/**
+ * @route   POST /api/interview/optimize-resume
+ * @desc    Optimize resume for ATS without fabricating experience
+ * @access  Private
+ */
+interviewRouter.post("/optimize-resume", authMiddleware.authUser, interviewController.getResumeOptimizationController)
+
 module.exports = interviewRouter

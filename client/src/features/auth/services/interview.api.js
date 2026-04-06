@@ -29,12 +29,11 @@ export const generateInterviewReport = async ({
     } catch (error) {
         const backendError = error.response?.data?.error ?? ""
 
-        // ✅ Rate limit detect karo — backend 500 bhejta hai is case mein
         if (backendError.includes("rate_limit_exceeded")) {
             const retryMatch = backendError.match(/Please try again in (.+?)\./)
             const retryTime = retryMatch ? retryMatch[1] : "1-2 hours"
             const customError = new Error(`AI rate limit reached. Please try again in ${retryTime}.`)
-            customError.isRateLimit = true  // ✅ flag lagao
+            customError.isRateLimit = true
             throw customError
         }
 
@@ -55,5 +54,33 @@ export const getInterviewReportById = async (interviewId) => {
  */
 export const getAllInterviewReports = async () => {
     const response = await api.get("/api/interview/")
+    return response.data
+}
+
+// ✅ NEW: Skill Gap Analysis API
+export const getSkillGapAnalysis = async ({ resume, jobDescription }) => {
+    const response = await api.post("/api/interview/skill-gap", {
+        resume,
+        jobDescription
+    })
+    return response.data
+}
+
+// ✅ NEW: Cover Letter Generator API
+export const getCoverLetter = async ({ resume, jobDescription, projects }) => {
+    const response = await api.post("/api/interview/cover-letter", {
+        resume,
+        jobDescription,
+        projects
+    })
+    return response.data
+}
+
+// ✅ NEW: Resume Optimization API
+export const optimizeResume = async ({ resume, jobDescription }) => {
+    const response = await api.post("/api/interview/optimize-resume", {
+        resume,
+        jobDescription
+    })
     return response.data
 }

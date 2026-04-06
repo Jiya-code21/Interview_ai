@@ -1,4 +1,11 @@
-import { getAllInterviewReports, generateInterviewReport, getInterviewReportById } from "../services/interview.api"
+import { 
+    getAllInterviewReports, 
+    generateInterviewReport, 
+    getInterviewReportById,
+    getSkillGapAnalysis,
+    getCoverLetter,
+    optimizeResume
+} from "../services/interview.api"
 import { useContext } from "react"
 import { InterviewContext } from "../interview/pages/interview.context"
 
@@ -25,15 +32,10 @@ export const useInterview = () => {
         } catch (error) {
             console.error("Error generating interview report:", error)
 
-            // ✅ Rate limit — interview.api.js ne custom flag lagaya tha
             if (error.isRateLimit) {
                 setError(error.message)
-
-            // ✅ Koi aur backend error
             } else if (error.response?.data?.message) {
                 setError(error.response.data.message)
-
-            // ✅ Generic fallback
             } else {
                 setError("Something went wrong. Please try again.")
             }
@@ -78,5 +80,64 @@ export const useInterview = () => {
         }
     }
 
-    return { loading, report, reports, error, generateReport, getReportById, getReports }
+    // ✅ NEW: Skill Gap Analysis
+    const analyzeSkillGaps = async ({ resume, jobDescription }) => {
+        setLoading(true)
+        setError(null)
+        try {
+            const response = await getSkillGapAnalysis({ resume, jobDescription })
+            return response.skillGapAnalysis
+        } catch (error) {
+            console.error("Error analyzing skill gaps:", error)
+            setError(error.response?.data?.message || "Failed to analyze skill gaps")
+            return null
+        } finally {
+            setLoading(false)
+        }
+    }
+
+    // ✅ NEW: Cover Letter Generator
+    const generateCoverLetter = async ({ resume, jobDescription, projects }) => {
+        setLoading(true)
+        setError(null)
+        try {
+            const response = await getCoverLetter({ resume, jobDescription, projects })
+            return response.coverLetter
+        } catch (error) {
+            console.error("Error generating cover letter:", error)
+            setError(error.response?.data?.message || "Failed to generate cover letter")
+            return null
+        } finally {
+            setLoading(false)
+        }
+    }
+
+    // ✅ NEW: Resume Optimization
+    const optimizeResumeData = async ({ resume, jobDescription }) => {
+        setLoading(true)
+        setError(null)
+        try {
+            const response = await optimizeResume({ resume, jobDescription })
+            return response.optimization
+        } catch (error) {
+            console.error("Error optimizing resume:", error)
+            setError(error.response?.data?.message || "Failed to optimize resume")
+            return null
+        } finally {
+            setLoading(false)
+        }
+    }
+
+    return { 
+        loading, 
+        report, 
+        reports, 
+        error, 
+        generateReport, 
+        getReportById, 
+        getReports,
+        analyzeSkillGaps,
+        generateCoverLetter,
+        optimizeResumeData
+    }
 }

@@ -1,9 +1,10 @@
 const Groq = require("groq-sdk");
+const { GoogleGenerativeAI } = require("@google/generative-ai");
 const { z } = require("zod");
 
-const groq = new Groq({
-    apiKey: process.env.GROQ_API_KEY
-});
+// ── AI Clients ────────────────────────────────────────────────────────────────
+const groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
 // ── Zod Schema ────────────────────────────────────────────────────────────────
 const interviewReportSchema = z.object({
@@ -44,6 +45,11 @@ function fixArray(arr, requiredKeys) {
                 else if (key === "tasks") item[key] = [];
                 else item[key] = "";
             }
+            if (key === "answer" && typeof item[key] === "object" && item[key] !== null) {
+                item[key] = Object.entries(item[key])
+                    .map(([k, v]) => `${k}: ${v}`)
+                    .join("\n");
+            }
         });
         if ("day" in item) item.day = Number(item.day) || 1;
         if ("tasks" in item && !Array.isArray(item.tasks)) item.tasks = [String(item.tasks)];
@@ -75,20 +81,136 @@ function extractProjects(resume) {
         if (lower.includes('project') || lower.includes('built') || lower.includes('developed')) {
             inProjects = true;
         }
-        if (inProjects && line.trim().length > 10) {
-            projectLines.push(line.trim());
-        }
+        if (inProjects && line.trim().length > 10) projectLines.push(line.trim());
         if (projectLines.length >= 8) break;
     }
     return projectLines.length > 0 ? projectLines.join('\n') : resume.slice(0, 500);
 }
 
+// ── Rate Limit Check ──────────────────────────────────────────────────────────
+function isRateLimitError(error) {
+    const msg = error?.message || error?.toString() || "";
+    return (
+        msg.includes("429") ||
+        msg.includes("rate_limit") ||
+        msg.includes("Rate limit") ||
+        msg.includes("quota") ||
+        msg.includes("RESOURCE_EXHAUSTED") ||
+        msg.includes("too many requests") ||
+        msg.includes("TPD") ||
+        msg.includes("RPM") ||
+        msg.includes("model_decommissioned")
+    );
+}
+
+// ── 6 Model Functions ─────────────────────────────────────────────────────────
+async function callGroqLlama70b(prompt) {
+    console.log("🤖 Trying: Groq llama-3.3-70b-versatile");
+    const res = await groq.chat.completions.create({
+        model: "llama-3.3-70b-versatile",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+        max_tokens: 8192,
+        temperature: 0.4,
+    });
+    return res.choices[0].message.content;
+}
+
+async function callGroqLlama8b(prompt) {
+    console.log("🤖 Trying: Groq llama-3.1-8b-instant");
+    const res = await groq.chat.completions.create({
+        model: "llama-3.1-8b-instant",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+        max_tokens: 8192,
+        temperature: 0.4,
+    });
+    return res.choices[0].message.content;
+}
+
+async function callGroqLlama4Scout(prompt) {
+    console.log("🤖 Trying: Groq llama-4-scout");
+    const res = await groq.chat.completions.create({
+        model: "meta-llama/llama-4-scout-17b-16e-instruct",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+        max_tokens: 8192,
+        temperature: 0.4,
+    });
+    return res.choices[0].message.content;
+}
+
+async function callGroqQwen(prompt) {
+    console.log("🤖 Trying: Groq qwen3-32b");
+    const res = await groq.chat.completions.create({
+        model: "qwen/qwen3-32b",
+        messages: [{ role: "user", content: prompt }],
+        response_format: { type: "json_object" },
+        max_tokens: 8192,
+        temperature: 0.4,
+    });
+    return res.choices[0].message.content;
+}
+
+async function callGeminiFlash(prompt) {
+    console.log("🤖 Trying: Gemini 1.5 Flash");
+    const model = genAI.getGenerativeModel({
+        model: "gemini-1.5-flash",
+        generationConfig: {
+            responseMimeType: "application/json",
+            temperature: 0.4,
+            maxOutputTokens: 8192,
+        }
+    });
+    const res = await model.generateContent(prompt);
+    return res.response.text();
+}
+
+async function callGeminiFlash8b(prompt) {
+    console.log("🤖 Trying: Gemini 1.5 Flash 8b");
+    const model = genAI.getGenerativeModel({
+        model: "gemini-1.5-flash-8b",
+        generationConfig: {
+            responseMimeType: "application/json",
+            temperature: 0.4,
+            maxOutputTokens: 8192,
+        }
+    });
+    const res = await model.generateContent(prompt);
+    return res.response.text();
+}
+
+// ── Fallback Chain ────────────────────────────────────────────────────────────
+const MODEL_CHAIN = [
+    callGroqLlama70b,
+    callGroqLlama8b,
+    callGroqLlama4Scout,
+    callGroqQwen,
+    callGeminiFlash,
+    callGeminiFlash8b,
+];
+
+async function callWithFallback(prompt) {
+    for (let i = 0; i < MODEL_CHAIN.length; i++) {
+        try {
+            const result = await MODEL_CHAIN[i](prompt);
+            console.log(`✅ Success with model ${i + 1}/${MODEL_CHAIN.length}`);
+            return result;
+        } catch (error) {
+            if (isRateLimitError(error)) {
+                console.warn(`⚠️  Model ${i + 1} rate limited, switching to next...`);
+                continue;
+            }
+            throw error;
+        }
+    }
+    throw new Error("All 6 AI models are rate limited. Please try again later.");
+}
+
 // ── Main Function ─────────────────────────────────────────────────────────────
 async function generateInterviewReport({ resume, selfDescription, jobDescription }) {
-
     const extractedProjects = extractProjects(resume);
 
-    // ── TECHNICAL QUESTION TOPICS (20 fixed slots — no repetition possible) ──
     const technicalTopics = [
         "JavaScript closures, scope chain, and the difference between var/let/const with real examples",
         "Event loop, call stack, microtask queue, and how async/await works under the hood",
@@ -112,7 +234,6 @@ async function generateInterviewReport({ resume, selfDescription, jobDescription
         `Candidate's specific project architecture — deep dive into ${extractedProjects.split('\n')[0] || 'their main project'}: tech decisions, challenges, what they'd do differently`
     ];
 
-    // ── BEHAVIORAL QUESTION TOPICS (15 fixed slots) ───────────────────────────
     const behavioralTopics = [
         "Tell me about a time you had a major conflict with a teammate and how you resolved it",
         "Describe a project that completely failed. What happened and what did you learn?",
@@ -133,13 +254,16 @@ async function generateInterviewReport({ resume, selfDescription, jobDescription
 
     const prompt = `
 You are a senior technical interviewer at a top tech company with 15+ years of hiring experience.
-Generate a PERSONALIZED interview preparation report as a JSON object.
+Generate a deeply PERSONALIZED interview preparation report as a JSON object.
 
 ABSOLUTE RULES:
 - Return ONLY valid JSON — no markdown, no backticks, no extra text
-- Every answer must be 6-8 sentences minimum with specific examples and technical depth
-- Reference the candidate's ACTUAL projects wherever possible
-- Behavioral answers MUST follow STAR method (Situation → Task → Action → Result)
+- Every single answer must be AT LEAST 8-10 sentences with deep technical depth
+- Every answer must include SPECIFIC code examples, real-world scenarios, or step-by-step explanations
+- Reference the candidate's ACTUAL projects in at least 60% of technical answers
+- Behavioral answers MUST strictly follow STAR method with very specific details
+- ALL answers including behavioral MUST be plain strings — never return objects or JSON inside answer fields
+- Preparation tasks must be HYPER-SPECIFIC with exact resource links, LeetCode problem names, or GitHub repos
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 CANDIDATE RESUME:
@@ -148,81 +272,52 @@ ${resume}
 CANDIDATE SELF DESCRIPTION:
 ${selfDescription}
 
-CANDIDATE'S KEY PROJECTS (reference these in questions):
+CANDIDATE'S KEY PROJECTS (reference these heavily):
 ${extractedProjects}
 
 JOB DESCRIPTION:
 ${jobDescription}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-TECHNICAL QUESTIONS — generate EXACTLY 20 questions, one for each topic below IN ORDER.
-Each question must be SPECIFICALLY about that topic. Do NOT swap or skip topics.
+TECHNICAL QUESTIONS — generate EXACTLY 20 questions IN ORDER.
+For each question:
+- "question": Ask specifically about the topic, mention candidate's project where relevant
+- "intention": What the interviewer is truly testing (2-3 sentences)
+- "answer": A COMPLETE model answer (8-10 sentences minimum)
 
 ${technicalTopics.map((topic, i) => `Q${i + 1}: ${topic}`).join('\n')}
 
-BEHAVIORAL QUESTIONS — generate EXACTLY 15 questions, one for each topic below IN ORDER.
+BEHAVIORAL QUESTIONS — generate EXACTLY 15 questions IN ORDER.
+IMPORTANT: "answer" field must be a plain string. Write STAR format as plain text.
+
 ${behavioralTopics.map((topic, i) => `B${i + 1}: ${topic}`).join('\n')}
 
 PREPARATION PLAN — generate EXACTLY 14 days.
-Each day must have 4-5 tasks that are HYPER-SPECIFIC:
-❌ BAD task: "Review React.js syntax and basics"
-❌ BAD task: "Read articles on Node.js best practices"
-✅ GOOD task: "Build a custom useDebounce hook from scratch, test it on a search input — reference: react.dev/reference/react/useCallback"
-✅ GOOD task: "Implement JWT refresh token rotation in Express with httpOnly cookies — follow: OWASP Authentication Cheat Sheet"
-✅ GOOD task: "Solve 3 array problems on LeetCode (Two Sum, Maximum Subarray, Best Time to Buy/Sell Stock)"
-✅ GOOD task: "Write Jest unit tests for your Express routes with supertest — cover happy path + error cases"
+Each day: 5 HYPER-SPECIFIC tasks.
 
-Day themes (follow in order):
-Day 1: JavaScript fundamentals deep dive
-Day 2: React hooks and performance
-Day 3: Node.js + Express internals
-Day 4: MongoDB + database design
-Day 5: Authentication and security
-Day 6: REST API + GraphQL
-Day 7: System design basics
-Day 8: Testing strategies
-Day 9: Git + DevOps basics
-Day 10: DSA — arrays and strings (LeetCode)
-Day 11: DSA — trees and graphs (LeetCode)
-Day 12: Mock technical interview simulation
-Day 13: Behavioral question practice (STAR method)
-Day 14: Final review + confidence building
+SKILL GAPS — compare resume vs job description carefully. List 6-8 specific gaps with severity.
+MATCH SCORE — calculate 0-100. Be honest and precise.
 
-SKILL GAPS — analyze resume vs job description and list 5-8 real gaps with severity.
-
-MATCH SCORE — calculate 0-100 based on how well candidate's resume matches the job description.
-
-Return this exact JSON structure:
+Return ONLY this JSON — no extra text:
 {
   "matchScore": number,
-  "title": "job title string",
+  "title": "exact job title from job description",
   "technicalQuestions": [
     { "question": "...", "intention": "...", "answer": "..." }
-    // exactly 20 items
   ],
   "behavioralQuestions": [
     { "question": "...", "intention": "...", "answer": "..." }
-    // exactly 15 items
   ],
   "skillGaps": [
     { "skill": "...", "severity": "low" | "medium" | "high" }
   ],
   "preparationPlan": [
     { "day": 1, "focus": "...", "tasks": ["...", "...", "...", "...", "..."] }
-    // exactly 14 items
   ]
 }
 `;
 
-    const response = await groq.chat.completions.create({
-        model: "llama-3.3-70b-versatile",
-        messages: [{ role: "user", content: prompt }],
-        response_format: { type: "json_object" },
-        max_tokens: 8192,
-        temperature: 0.4, // Lower = more focused, less hallucination
-    });
-
-    const rawText = response.choices[0].message.content;
+    const rawText = await callWithFallback(prompt);
 
     let result;
     try {
@@ -232,13 +327,11 @@ Return this exact JSON structure:
         throw new Error("Invalid JSON from AI");
     }
 
-    // Validate with Zod
     const validated = interviewReportSchema.safeParse(result);
     if (!validated.success) {
         console.warn("Zod validation warnings:", JSON.stringify(validated.error.errors, null, 2));
     }
 
-    // Build final report with deduplication safety net
     const report = {
         matchScore: typeof result.matchScore === 'number' ? result.matchScore : 0,
         title: result.title ?? "N/A",
@@ -250,10 +343,110 @@ Return this exact JSON structure:
         ),
         skillGaps: fixArray(result.skillGaps, ["skill", "severity"]),
         preparationPlan: fixArray(result.preparationPlan, ["day", "focus", "tasks"])
-            .sort((a, b) => a.day - b.day) // Ensure days are in order
+            .sort((a, b) => a.day - b.day)
     };
 
     return report;
 }
 
-module.exports = { generateInterviewReport };
+// ✅ NEW: Skill Gap Analysis
+async function analyzeSkillGaps({ resume, jobDescription }) {
+    const prompt = `
+You are an expert career advisor. Analyze this resume against the job description.
+Be HONEST about skill gaps. Do not fabricate skills.
+
+RESUME:
+${resume}
+
+JOB DESCRIPTION:
+${jobDescription}
+
+Return ONLY valid JSON:
+{
+  "matchingSkills": [
+    { "skill": "React", "matchPercentage": 90, "level": "expert" | "intermediate" | "beginner" }
+  ],
+  "missingSkills": [
+    { "skill": "Kubernetes", "priority": "high" | "medium" | "low", "learnTime": "2-3 weeks" }
+  ],
+  "recommendations": [
+    "Complete TypeScript course before applying",
+    "Build a project using Docker"
+  ],
+  "overallMatch": 65,
+  "readyToApply": false,
+  "timelineToReady": "6-8 weeks"
+}
+`;
+
+    const rawText = await callWithFallback(prompt);
+    const result = JSON.parse(rawText);
+    return result;
+}
+
+// ✅ NEW: Cover Letter Generator (Honest - Based on REAL experience)
+async function generateCoverLetter({ resume, jobDescription, projects }) {
+    const prompt = `
+You are a professional career writer. Write a cover letter based ONLY on their ACTUAL experience.
+DO NOT exaggerate or fabricate skills. Be honest and authentic.
+
+RESUME:
+${resume}
+
+JOB DESCRIPTION:
+${jobDescription}
+
+PROJECTS:
+${projects}
+
+Return ONLY valid JSON:
+{
+  "coverLetter": "full cover letter text (300-400 words)",
+  "highlights": ["Key matching skill 1", "Key matching skill 2"],
+  "tone": "professional" | "enthusiastic" | "confident",
+  "wordCount": 350
+}
+`;
+
+    const rawText = await callWithFallback(prompt);
+    const result = JSON.parse(rawText);
+    return result;
+}
+
+// ✅ NEW: Resume Optimization (NOT fake generation)
+async function optimizeResume({ resume, jobDescription }) {
+    const prompt = `
+You are an ATS (Applicant Tracking System) expert. Optimize this resume for the job.
+DO NOT fabricate experience. Only suggest improvements to existing content.
+
+RESUME:
+${resume}
+
+JOB DESCRIPTION:
+${jobDescription}
+
+Return ONLY valid JSON:
+{
+  "atsScore": 75,
+  "keywordsFound": ["React", "Node.js"],
+  "keywordsMissing": ["TypeScript", "AWS"],
+  "formattingIssues": ["Add more quantifiable achievements"],
+  "suggestions": [
+    "Add metrics to project descriptions",
+    "Include TypeScript in skills section"
+  ],
+  "optimizedSummary": "Improved professional summary text"
+}
+`;
+
+    const rawText = await callWithFallback(prompt);
+    const result = JSON.parse(rawText);
+    return result;
+}
+
+module.exports = { 
+    generateInterviewReport,
+    analyzeSkillGaps,
+    generateCoverLetter,
+    optimizeResume
+};
