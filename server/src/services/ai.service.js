@@ -349,7 +349,7 @@ Return ONLY this JSON — no extra text:
     return report;
 }
 
-// ✅ NEW: Skill Gap Analysis
+// ── Skill Gap Analysis ────────────────────────────────────────────────────────
 async function analyzeSkillGaps({ resume, jobDescription }) {
     const prompt = `
 You are an expert career advisor. Analyze this resume against the job description.
@@ -384,7 +384,7 @@ Return ONLY valid JSON:
     return result;
 }
 
-// ✅ NEW: Cover Letter Generator (Honest - Based on REAL experience)
+// ── Cover Letter Generator ────────────────────────────────────────────────────
 async function generateCoverLetter({ resume, jobDescription, projects }) {
     const prompt = `
 You are a professional career writer. Write a cover letter based ONLY on their ACTUAL experience.
@@ -413,7 +413,7 @@ Return ONLY valid JSON:
     return result;
 }
 
-// ✅ NEW: Resume Optimization (NOT fake generation)
+// ── Resume Optimization ───────────────────────────────────────────────────────
 async function optimizeResume({ resume, jobDescription }) {
     const prompt = `
 You are an ATS (Applicant Tracking System) expert. Optimize this resume for the job.
@@ -444,9 +444,85 @@ Return ONLY valid JSON:
     return result;
 }
 
-module.exports = { 
+// ── Voice Answer AI Feedback ──────────────────────────────────────────────────
+async function generateVoiceFeedback({ transcript, question }) {
+    const safeTranscript = transcript.replace(/"/g, "'").replace(/\n/g, ' ');
+
+    const prompt = `
+You are an expert interview coach with 15+ years of experience helping candidates land top tech jobs.
+A candidate recorded their answer to an interview question. Evaluate it honestly and constructively.
+
+INTERVIEW QUESTION:
+${question}
+
+CANDIDATE'S TRANSCRIBED ANSWER:
+${safeTranscript}
+
+Evaluate on these dimensions. Be honest — do NOT give everyone 8+. If the answer is weak, say so.
+
+Return ONLY valid JSON (no markdown, no backticks, no extra text):
+{
+  "overallScore": 7,
+  "clarity": 6,
+  "relevance": 8,
+  "confidence": 7,
+  "technicalDepth": 5,
+  "strengths": [
+    "Clearly mentioned a specific real example from a past project",
+    "Good structure — explained problem before jumping to solution"
+  ],
+  "improvements": [
+    "Technical depth was missing — explain the 'why' behind your choices, not just what you did",
+    "Answer was under 60 seconds — aim for 2-3 minutes with more concrete details"
+  ],
+  "proTip": "End every behavioral answer with a measurable result — numbers and impact make you memorable",
+  "transcript": "${safeTranscript}"
+}
+
+Scoring guide:
+- 9-10: Exceptional, would definitely hire
+- 7-8: Good, above average candidate
+- 5-6: Average, needs improvement
+- 3-4: Below average, major gaps
+- 1-2: Very poor answer
+
+Rules:
+- strengths: exactly 2-3 specific, actionable points about what was good
+- improvements: exactly 2-3 specific, actionable points on how to improve
+- proTip: one powerful, specific coaching insight the candidate can apply immediately
+- All scores must be integers 1-10
+- Be constructive but honest — sugarcoating helps no one
+`;
+
+    const rawText = await callWithFallback(prompt);
+
+    let result;
+    try {
+        result = JSON.parse(rawText);
+    } catch (err) {
+        throw new Error("AI returned invalid JSON for voice feedback");
+    }
+
+    // Sanitize scores
+    const clamp = (v) => Math.min(10, Math.max(1, Number(v) || 5));
+    result.overallScore   = clamp(result.overallScore);
+    result.clarity        = clamp(result.clarity);
+    result.relevance      = clamp(result.relevance);
+    result.confidence     = clamp(result.confidence);
+    result.technicalDepth = clamp(result.technicalDepth);
+
+    if (!Array.isArray(result.strengths))    result.strengths    = ["Good attempt"];
+    if (!Array.isArray(result.improvements)) result.improvements = ["Keep practicing"];
+    if (!result.proTip)    result.proTip    = "Practice answering out loud daily.";
+    if (!result.transcript) result.transcript = safeTranscript;
+
+    return result;
+}
+
+module.exports = {
     generateInterviewReport,
     analyzeSkillGaps,
     generateCoverLetter,
-    optimizeResume
+    optimizeResume,
+    generateVoiceFeedback,
 };

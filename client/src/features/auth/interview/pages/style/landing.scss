@@ -1,0 +1,153 @@
+/* ====================== landing.scss ====================== */
+
+.landing-page {
+  background: #0a0c14;
+  min-height: 100vh;
+  color: #e2e8f0;
+  font-family: 'Inter', system-ui, sans-serif;
+}
+
+.landing-header {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 1.5rem 2rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  h2 {
+    font-size: 1.6rem;
+    font-weight: 700;
+    color: #fff;
+  }
+
+  .header-buttons {
+    display: flex;
+    gap: 12px;
+
+    button {
+      padding: 10px 20px;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s;
+    }
+
+    .login-btn {
+      background: transparent;
+      color: #f43f7a;
+      border: 1px solid #f43f7a33;
+    }
+
+    .register-btn {
+      background: #f43f7a;
+      color: white;
+      border: none;
+    }
+  }
+}
+
+.hero-section {
+  max-width: 1100px;
+  margin: 4rem auto 3rem auto;
+  text-align: center;
+  padding: 0 2rem;
+
+  h1 {
+    font-size: 3.2rem;
+    font-weight: 700;
+    line-height: 1.2;
+    margin-bottom: 1.2rem;
+    color: #fff;
+
+    span {
+      color: #f43f7a;
+    }
+  }
+
+  p {
+    font-size: 1.15rem;
+    color: #94a3b8;
+    max-width: 620px;
+    margin: 0 auto 2.5rem auto;
+    line-height: 1.6;
+  }
+
+  .hero-buttons {
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    flex-wrap: wrap;
+
+    .cta-button {
+      padding: 14px 28px;
+      border-radius: 50px;
+      font-size: 1.05rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s;
+
+      &.primary {
+        background: linear-gradient(135deg, #f43f7a, #e11d62);
+        color: white;
+        border: none;
+        box-shadow: 0 8px 25px rgba(244, 63, 122, 0.4);
+      }
+
+      &.secondary {
+        background: transparent;
+        color: #e2e8f0;
+        border: 2px solid #64748b;
+      }
+
+      &:hover {
+        transform: translateY(-3px);
+      }
+    }
+  }
+}
+
+.features {
+  max-width: 1100px;
+  margin: 4rem auto;
+  padding: 0 2rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1.5rem;
+
+  .feature-card {
+    background: #161b26;
+    border: 1px solid #2d3348;
+    border-radius: 14px;
+    padding: 2rem 1.5rem;
+    text-align: center;
+    transition: all 0.3s;
+
+    &:hover {
+      transform: translateY(-8px);
+      border-color: #f43f7a;
+    }
+
+    h3 {
+      font-size: 1.3rem;
+      margin-bottom: 0.8rem;
+      color: #fff;
+    }
+
+    p {
+      color: #94a3b8;
+      line-height: 1.5;
+    }
+  }
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .hero-section h1 {
+    font-size: 2.4rem;
+  }
+
+  .landing-header {
+    padding: 1rem 1.5rem;
+  }
+}
