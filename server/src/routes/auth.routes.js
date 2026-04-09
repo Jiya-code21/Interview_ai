@@ -5,8 +5,12 @@ const authMiddleware = require("../middlewares/auth.middleware.js");
 const authRouter = express.Router();
 
 /**
+ * ================= AUTHENTICATION ROUTES =================
+ */
+
+/**
  * @route   POST /api/auth/register
- * @desc    Register new user + welcome email
+ * @desc    Register new user + send welcome email
  * @access  Public
  */
 authRouter.post("/register", authController.registerUserController);
@@ -26,15 +30,26 @@ authRouter.post("/login", authController.loginUserController);
 authRouter.post("/google", authController.googleLoginController);
 
 /**
+ * ================= PASSWORD RESET ROUTES =================
+ */
+
+/**
+ * @route   POST /api/auth/forgot-password
+ * @desc    Send OTP to email for password reset
+ * @access  Public
+ */
+authRouter.post("/forgot-password", authController.sendOtpController);
+
+/**
  * @route   POST /api/auth/send-otp
- * @desc    Send 5-digit OTP to email for password reset
+ * @desc    Alias for sending OTP (optional)
  * @access  Public
  */
 authRouter.post("/send-otp", authController.sendOtpController);
 
 /**
  * @route   POST /api/auth/verify-otp
- * @desc    Verify OTP code and return reset token
+ * @desc    Verify OTP and return reset token
  * @access  Public
  */
 authRouter.post("/verify-otp", authController.verifyOtpController);
@@ -45,6 +60,10 @@ authRouter.post("/verify-otp", authController.verifyOtpController);
  * @access  Public
  */
 authRouter.post("/reset-password", authController.resetPasswordController);
+
+/**
+ * ================= USER ROUTES =================
+ */
 
 /**
  * @route   GET /api/auth/logout
@@ -58,6 +77,10 @@ authRouter.get("/logout", authController.logoutUserController);
  * @desc    Get logged-in user details
  * @access  Private
  */
-authRouter.get("/get-me", authMiddleware.authUser, authController.getMeController);
+authRouter.get(
+  "/get-me",
+  authMiddleware.authUser,
+  authController.getMeController
+);
 
 module.exports = authRouter;
