@@ -7,8 +7,11 @@ const app=express()
 app.use(express.json())
 app.use(cookieParser())
 app.use(cors({
-    origin:"http://localhost:5173",
-    credentials:true
+   origin: [
+    "http://localhost:5173",
+    "https://interview-ai-frontend-ccym.onrender.com"  // ✅ Yeh add karo
+  ],
+  credentials: true,
 }))
 
 /* Require all the routes here */
