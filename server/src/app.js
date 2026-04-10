@@ -16,6 +16,7 @@ app.use(
       "https://interview-ai-frontend-ccym.onrender.com",
     ],
     credentials: true,
+    exposedHeaders: ["set-cookie"],
   })
 );
 
@@ -33,7 +34,7 @@ const interviewRouter = require("./routes/interview.routes");
 app.use("/api/auth", authRouter);
 app.use("/api/interview", interviewRouter);
 
-// ✅ Health Check Route (For UptimeRobot & Render)
+// ✅ Health Check Route
 app.get("/health", (req, res) => {
   res.status(200).json({
     status: "OK",
@@ -42,10 +43,9 @@ app.get("/health", (req, res) => {
   });
 });
 
-// ✅ Root Route (Prevents 404 on Base URL)
+// ✅ Root Route
 app.get("/", (req, res) => {
   res.status(200).send("Interview AI Backend is Live 🚀");
 });
 
-// Export App
 module.exports = app;
