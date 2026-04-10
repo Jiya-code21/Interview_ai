@@ -8,6 +8,7 @@ const app = express();
 app.use(express.json());
 app.use(cookieParser());
 
+// CORS Configuration
 app.use(
   cors({
     origin: [
@@ -32,4 +33,19 @@ const interviewRouter = require("./routes/interview.routes");
 app.use("/api/auth", authRouter);
 app.use("/api/interview", interviewRouter);
 
+// ✅ Health Check Route (For UptimeRobot & Render)
+app.get("/health", (req, res) => {
+  res.status(200).json({
+    status: "OK",
+    message: "Interview AI Backend is Running 🚀",
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// ✅ Root Route (Prevents 404 on Base URL)
+app.get("/", (req, res) => {
+  res.status(200).send("Interview AI Backend is Live 🚀");
+});
+
+// Export App
 module.exports = app;
