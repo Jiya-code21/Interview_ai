@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1>PrepAI — AI-Powered Interview Preparation Platform</h1>
+<h1>Interviewerai — AI-Powered Interview Preparation Platform</h1>
 Personalized questions, skill gap analysis, and a structured roadmap — all in one place.</p>
 
 ![Status](https://img.shields.io/badge/status-active-brightgreen)
